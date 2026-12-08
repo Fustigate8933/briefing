@@ -77,6 +77,7 @@ async def run_briefing(cfg: dict) -> None:
     # 4b. Generate spoken-friendly script for TTS
     # Only generate if TTS is enabled to avoid unnecessary work
     spoken_script = None
+    today_date = datetime.now().strftime("%Y-%m-%d")  # Define early for script saving
     if "tts" in cfg.get("deliver", {}).get("enabled", []):
         logger.info("Generating spoken script for TTS...")
         spoken_script = spoken.generate_spoken_script(fresh_items, cfg, today_formatted)
@@ -84,9 +85,16 @@ async def run_briefing(cfg: dict) -> None:
         if spoken_script:
             preview = spoken_script[:200].replace('\n', ' ')
             logger.info(f"Spoken script preview: {preview}...")
+            # Save full script for inspection
+            from pathlib import Path
+            briefings_dir = Path("briefings")
+            briefings_dir.mkdir(parents=True, exist_ok=True)
+            script_path = briefings_dir / f"{today_date}.spoken.txt"
+            script_path.write_text(spoken_script)
+            logger.info(f"Full spoken script saved to {script_path}")
     
     # 5. Deliver to enabled channels
-    today = datetime.now().strftime("%Y-%m-%d")
+    today = today_date
     enabled_deliverer_names = cfg.get("deliver", {}).get("enabled", [])
     
     # Pass spoken script to deliverers via config (clean way to extend deliverer data)

@@ -74,7 +74,7 @@ def _generate_llama_cpp(
         response = llm.create_chat_completion(
             messages=messages,
             max_tokens=1536,  # Shorter than written briefing
-            temperature=0.3
+            temperature=0.1  # Very low to reduce hallucination
         )
         
         output = response["choices"][0]["message"]["content"].strip()
@@ -94,6 +94,10 @@ def _generate_llama_cpp(
 
 def _build_spoken_messages(items: list[Item], today_str: str = None) -> list[dict]:
     """Build chat messages for spoken script generation."""
+    
+    logger.info(f"Building spoken messages for {len(items)} items")
+    for item in items:
+        logger.info(f"  Item: [{item.source}] {item.title[:50]}...")
     
     # Determine greeting
     hour = datetime.now().hour
@@ -163,6 +167,12 @@ def _build_spoken_messages(items: list[Item], today_str: str = None) -> list[dic
     
     items_text = "\n".join(item_data)
     
+    # Debug: save full input to file for inspection
+    from pathlib import Path
+    Path("briefings").mkdir(parents=True, exist_ok=True)
+    Path("briefings/last_spoken_input.txt").write_text(items_text)
+    logger.info(f"Spoken script input saved to briefings/last_spoken_input.txt ({len(items_text)} chars)")
+    
     system_msg = f"""You are a morning briefing assistant creating a SPOKEN audio script for text-to-speech synthesis.
 
 CRITICAL RULES FOR SPOKEN AUDIO:
@@ -172,33 +182,35 @@ CRITICAL RULES FOR SPOKEN AUDIO:
 
 2. NARRATE conversationally like a friend catching Ian up over coffee:
    - DO NOT list items one by one
-   - DO NOT say "Title:" or read in list format
+   - DO NOT say "Title:" or read in list format  
    - DO connect items with natural transitions
    - Group by theme: start with weather, then news/tech, then research
-   - Example good narration: "The biggest thing in tech today is that HashiCorp got breached. On Linux, there's a newly disclosed issue where unprivileged users can hijack TCP ports. On the research side, DeepMind put out CellGemma for predicting cell responses in cancer research."
+   - Example: "The big story today is Zelenskyy urging the US to keep troops in Europe. Meanwhile, Rome just opened the ruins of a gladiator training school."
 
 3. NEVER include:
-   - Vote counts, points, or upvote numbers (NEVER say "269 points" or any point counts)
+   - Vote counts, points, or upvote numbers
    - URLs or web addresses
-   - Markdown formatting symbols
-   - Abbreviations without expansion
-   - Meta-commentary about the briefing
+   - Markdown formatting
+   - Meta-commentary like "headline-only item"
+   - The words "Title:" "Summary:" "Abstract:"
 
-4. For each source type:
-   - Weather: narrate the conditions naturally
-   - Guardian stories: tell Ian what each story is ABOUT using the provided summary
-   - arXiv papers: explain what the paper does in ONE plain spoken sentence from the abstract
-   - Lab blog posts: say what was announced using the provided summary
-   - Headlines only (if any): just state the headline conversationally, do NOT invent details
+4. HONESTY - THIS IS CRITICAL:
+   - Only narrate what the provided data explicitly states
+   - For items WITH summaries/abstracts: explain what it's about using ONLY that content
+   - For items WITHOUT summaries (marked "no summary"): just mention the title naturally and move on - DO NOT invent what it might be about
+   - NEVER invent facts, details, companies, technologies, or events not in the data
+   - If you don't have information about something, DON'T MENTION IT AT ALL
+   - Examples of FORBIDDEN invention: "HashiCorp got breached" (not in data), "TCP port hijacking" (not in data), "DeepMind released X" (not in data unless explicitly stated)
 
-5. HONESTY: Only restate what the data provides. Do NOT invent facts, details, significance, or opinions.
-   - For headline-only items: just phrase the headline naturally and move on
-   - For items with summaries/abstracts: use that content to explain what it's about
-   - NEVER fabricate detail that isn't in the provided data
+5. For each type:
+   - Weather: narrate the conditions
+   - Guardian stories: tell what each is about using the provided summary
+   - arXiv papers: explain from the abstract in one plain sentence
+   - Lab blogs: if summary exists, say what it's about; if "no summary", just mention the title naturally
 
-6. Keep sentences short (10-15 words). Expand numbers for speech. Total length: 2-3 minutes spoken.
+6. Keep sentences short. Total: 2-3 minutes spoken.
 
-This is an AUDIO script - narrate what happened, don't read a list."""
+You are creating an AUDIO script. Narrate only what the data provides. Do not invent."""
     
     user_msg = f"""Here is today's data to convert into a spoken briefing:
 
