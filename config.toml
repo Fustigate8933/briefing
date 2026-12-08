@@ -44,7 +44,7 @@ n_ctx = 8192
 
 [deliver]
 # Enabled delivery channels
-enabled = ["terminal", "markdown_file", "line", "tts"]
+enabled = ["terminal", "markdown_file", "line", "tts", "line_audio"]
 
 [tts]
 # TTS audio output configuration

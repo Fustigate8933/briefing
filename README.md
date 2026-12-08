@@ -9,8 +9,9 @@ A proactive daily-briefing agent. It runs once a day, gathers from several indep
 - **Multiple delivery channels**:
   - Terminal output
   - Markdown file (saved to `briefings/`)
-  - LINE Messaging API
+  - LINE Messaging API (text messages)
   - **TTS audio** (Kokoro voice synthesis to local audio file)
+  - **LINE audio** (uploads TTS audio to GitHub and pushes audio message to LINE)
 - **Deduplication**: Tracks seen items in SQLite to avoid repeats
 
 ## Running
@@ -57,7 +58,26 @@ format = "wav"  # Audio format
 **Output:**
 Audio files are written to `briefings/audio/<date>.wav`. The TTS deliverer generates a clean spoken script (no URLs, markdown, or awkward symbols) separate from the markdown briefing.
 
-**Note:** Currently writes local audio files only. Future enhancement: upload to hosting and push URL to LINE for audio message delivery.
+## LINE Audio Delivery
+
+The LINE audio deliverer builds on top of TTS: it uploads the generated audio file to GitHub and pushes an audio message to LINE.
+
+**Requirements:**
+- TTS deliverer must be enabled and run first
+- `GITHUB_PAT` environment variable (GitHub personal access token with Contents read/write for the `Fustigate8933/briefing` repo)
+- LINE credentials (`LINE_CHANNEL_ACCESS_TOKEN`, `LINE_USER_ID`)
+
+**Configuration** (in `config.toml`):
+```toml
+[deliver]
+enabled = ["terminal", "markdown_file", "line", "tts", "line_audio"]
+```
+
+**Flow:**
+1. TTS writes audio to `briefings/audio/<date>.wav`
+2. LINE audio deliverer uploads it to `https://github.com/Fustigate8933/briefing` (path: `audio/<date>.wav`)
+3. Pushes LINE audio message with public GitHub raw URL
+4. User receives playable audio briefing in LINE
 
 ## Setup
 
