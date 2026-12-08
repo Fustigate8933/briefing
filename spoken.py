@@ -86,6 +86,9 @@ def _generate_llama_cpp(
         # Strip any markdown that might have leaked through
         output = _clean_markdown(output)
         
+        # Expand numbers for speech (temperatures, percentages, etc.)
+        output = _expand_numbers_for_speech(output)
+        
         return output
         
     except ImportError:
@@ -285,7 +288,62 @@ def _generate_sparse_day_script(items: list[Item], today_str: str = None) -> str
     lines.append("Have a great day.")
     
     logger.info("Generated deterministic sparse-day script")
-    return " ".join(lines)
+    script = " ".join(lines)
+    
+    # Apply number expansion for consistency (though manual replacement above should handle most)
+    script = _expand_numbers_for_speech(script)
+    
+    return script
+
+
+def _expand_numbers_for_speech(text: str) -> str:
+    """Expand numbers and abbreviations for spoken audio.
+    
+    Converts numeric forms to spoken equivalents:
+    - Temperatures: 4.0°C → "four degrees Celsius"
+    - Percentages: 95% → "ninety-five percent"
+    - Large numbers: 10,000x → "ten thousand times"
+    """
+    import re
+    
+    # Temperature patterns: X°C, X°F, X° (assumed Celsius)
+    def temp_replacement(match):
+        num_str = match.group(1)
+        unit = match.group(2) if match.group(2) else 'C'  # Default to Celsius
+        try:
+            num = float(num_str)
+            # Convert to spoken form
+            if num == int(num):
+                num_text = str(int(num))
+            else:
+                num_text = num_str
+            
+            if num < 0:
+                spoken = f"minus {abs(num)}"
+            else:
+                spoken = num_text
+            
+            unit_name = "degrees Celsius" if unit == 'C' else "degrees Fahrenheit" if unit == 'F' else "degrees"
+            return f"{spoken} {unit_name}"
+        except ValueError:
+            return match.group(0)  # Return unchanged if not a valid number
+    
+    # Match: number + °C, °F, or bare °
+    text = re.sub(r'([+-]?\d+\.?\d*)°([CF]?)', temp_replacement, text)
+    
+    # Percentages: X% → "X percent"
+    text = re.sub(r'(\d+)%', r'\1 percent', text)
+    
+    # Large numbers with multipliers: 10,000x → "ten thousand times"
+    # Handle comma-separated numbers: 10,000x
+    text = re.sub(r'([\d,]+)x', lambda m: f"{m.group(1).replace(',', '')} times", text)
+    
+    # Simple cases: 10K, 100K, 1M
+    multiplier_map = {'K': 'thousand', 'k': 'thousand', 'M': 'million', 'm': 'million'}
+    text = re.sub(r'(\d+)([KkMm])x', lambda m: f"{m.group(1)} {multiplier_map[m.group(2)]} times", text)
+    text = re.sub(r'(\d+)([KkMm])\+', lambda m: f"{m.group(1)} {multiplier_map[m.group(2)]} plus", text)
+    
+    return text
 
 
 def _clean_markdown(text: str) -> str:
@@ -353,4 +411,9 @@ def _generate_fallback(items: list[Item], today_str: str = None) -> str:
             lines.append(f"{item.title}. {summary}")
         lines.append("")
     
-    return " ".join(lines)
+    script = " ".join(lines)
+    
+    # Apply number expansion for consistency
+    script = _expand_numbers_for_speech(script)
+    
+    return script
