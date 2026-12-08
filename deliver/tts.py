@@ -1,5 +1,6 @@
 """TTS deliverer: synthesize spoken briefing to local audio file using Kokoro."""
 import logging
+import subprocess
 from pathlib import Path
 
 from deliver import register_deliverer
@@ -76,8 +77,20 @@ class TTSDeliverer:
             duration = len(full_audio) / 24000  # duration in seconds
             logger.info(f"TTS audio written: {output_file.absolute()} ({duration:.1f}s)")
             
-            # TODO: Future enhancement - upload to hosting service and push URL to LINE
-            # For now, we just write the local file
+            # Convert wav to m4a for LINE audio delivery
+            m4a_file = output_dir / f"{date}.m4a"
+            try:
+                logger.info(f"Converting {output_file} to m4a...")
+                subprocess.run([
+                    "ffmpeg", "-y", "-i", str(output_file),
+                    "-c:a", "aac", "-b:a", "128k",
+                    str(m4a_file)
+                ], check=True, capture_output=True)
+                logger.info(f"M4A audio written: {m4a_file.absolute()}")
+                # Store m4a path in config for audio delivery
+                cfg["_audio_m4a_path"] = str(m4a_file.absolute())
+            except Exception as e:
+                logger.warning(f"Failed to convert to m4a: {e}")
             
             return str(output_file.absolute())
             

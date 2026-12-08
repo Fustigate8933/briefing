@@ -148,6 +148,7 @@ def main():
     import deliver.markdown_file
     import deliver.line
     import deliver.tts
+    import deliver.line_audio
     
     # Run the pipeline
     asyncio.run(run_briefing(cfg))

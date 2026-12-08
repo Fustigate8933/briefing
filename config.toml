@@ -44,10 +44,15 @@ n_ctx = 8192
 
 [deliver]
 # Enabled delivery channels
-enabled = ["terminal", "markdown_file", "line", "tts"]
+enabled = ["terminal", "markdown_file", "line", "tts", "line_audio"]
 
 [tts]
 # TTS audio output configuration
 voice = "af_heart"  # Kokoro voice (af_heart, af_sky, af_nova, am_adam, etc.)
 output_dir = "briefings/audio"  # Local directory for audio files
 format = "wav"  # Audio format (wav or mp3)
+
+[audio_host]
+# GitHub Release hosting for audio files
+repo = "Fustigate8933/briefing"
+release_tag = "daily-audio"

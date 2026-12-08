@@ -42,22 +42,34 @@ The TTS deliverer generates a spoken-friendly audio briefing using Kokoro voice 
 - Kokoro 0.9.4+ installed in the shared venv
 - `soundfile` and `torch` packages
 - `espeak-ng` system package (phonemizer backend)
+- `ffmpeg` and `ffprobe` (for wav→m4a conversion)
 
 **Configuration** (in `config.toml`):
 ```toml
 [deliver]
-enabled = ["terminal", "markdown_file", "line", "tts"]
+enabled = ["terminal", "markdown_file", "line", "tts", "line_audio"]
 
 [tts]
 voice = "af_heart"  # Kokoro voice ID
 output_dir = "briefings/audio"  # Local output directory
 format = "wav"  # Audio format
+
+[audio_host]
+repo = "Fustigate8933/briefing"  # GitHub repo for release hosting
+release_tag = "daily-audio"  # Release tag for audio assets
 ```
 
 **Output:**
-Audio files are written to `briefings/audio/<date>.wav`. The TTS deliverer generates a clean spoken script (no URLs, markdown, or awkward symbols) separate from the markdown briefing.
+- Audio files are written to `briefings/audio/<date>.wav` and converted to `.m4a`
+- The TTS deliverer generates a clean spoken script (no URLs, markdown, or awkward symbols)
+- LINE audio deliverer uploads the m4a to a GitHub release (tag `daily-audio`) and pushes an audio message to LINE
 
-**Note:** Currently writes local audio files only. Future enhancement: upload to hosting and push URL to LINE for audio message delivery.
+**Environment variables** (in `.env`):
+- `GITHUB_PAT`: Personal access token with repo scope (for release asset uploads)
+- `LINE_CHANNEL_ACCESS_TOKEN`: LINE bot token
+- `LINE_USER_ID`: LINE user ID for push messages
+
+**Security:** Audio files are hosted as GitHub release assets (NOT committed to git). The `.gitignore` blocks all audio files to prevent accidental commits.
 
 ## Setup
 

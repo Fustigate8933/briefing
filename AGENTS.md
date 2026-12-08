@@ -26,10 +26,13 @@ The shared venv must have:
 - `kokoro` (0.9.4+, for TTS audio generation)
 - `soundfile` and `torch` (TTS dependencies)
 - System: `espeak-ng` (phonemizer backend for Kokoro)
+- System: `ffmpeg` and `ffprobe` (for wav→m4a conversion)
 
 ## TTS Audio
 
-TTS deliverer writes local audio files to `briefings/audio/<date>.wav` using Kokoro voice synthesis (default: af_heart). Voice configurable in `config.toml`. Requires kokoro + soundfile + torch in shared venv and espeak-ng system package. Cron already uses venv python so kokoro is available.
+TTS deliverer writes local audio files to `briefings/audio/<date>.wav` using Kokoro voice synthesis (default: af_heart), then converts to `.m4a` via ffmpeg. Voice configurable in `config.toml`. Requires kokoro + soundfile + torch in shared venv, plus espeak-ng and ffmpeg system packages.
+
+LINE audio deliverer uploads the m4a to a GitHub release (tag `daily-audio` on repo `Fustigate8933/briefing`) and pushes an audio message to LINE. Requires `GITHUB_PAT` env var.
 
 ## Conventions
 
@@ -44,7 +47,8 @@ TTS deliverer writes local audio files to `briefings/audio/<date>.wav` using Kok
 ## Security
 
 Never commit:
-- `.env` (contains LINE token)
+- `.env` (contains LINE token and GITHUB_PAT)
 - `state/` (database, logs)
 - `*.gguf` (model files)
 - `briefings/` (markdown and audio output files)
+- Audio files (`*.wav`, `*.m4a`) — gitignore blocks these; hosted as GitHub release assets

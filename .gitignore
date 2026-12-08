@@ -5,6 +5,12 @@ briefings/
 *.sqlite
 *.sqlite3
 
+# Audio files (never commit audio to repo)
+audio/
+briefings/audio/
+*.wav
+*.m4a
+
 # Secrets
 .env
 .env.*
