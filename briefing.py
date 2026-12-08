@@ -80,6 +80,10 @@ async def run_briefing(cfg: dict) -> None:
     if "tts" in cfg.get("deliver", {}).get("enabled", []):
         logger.info("Generating spoken script for TTS...")
         spoken_script = spoken.generate_spoken_script(fresh_items, cfg, today_formatted)
+        # Log first 200 chars of spoken script for verification
+        if spoken_script:
+            preview = spoken_script[:200].replace('\n', ' ')
+            logger.info(f"Spoken script preview: {preview}...")
     
     # 5. Deliver to enabled channels
     today = datetime.now().strftime("%Y-%m-%d")
