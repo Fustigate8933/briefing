@@ -11,27 +11,35 @@ logger = logging.getLogger(__name__)
 def summarize(
     items: list[Item], 
     goals_suggestions: str | None, 
-    cfg: dict
+    cfg: dict,
+    today_str: str = None
 ) -> str:
     """Generate briefing summary from items.
     
     v1: llama-cpp-python load-infer-exit backend.
     Backend is swappable by changing this function.
+    
+    Args:
+        items: List of items to summarize
+        goals_suggestions: Optional goals/suggestions (v1: unused)
+        cfg: Configuration dict
+        today_str: Formatted date string for greeting (e.g., "January 10, 2025")
     """
     model_cfg = cfg.get("model", {})
     backend = model_cfg.get("backend", "llama-cpp")
     
     if backend == "llama-cpp":
-        return _summarize_llama_cpp(items, goals_suggestions, model_cfg)
+        return _summarize_llama_cpp(items, goals_suggestions, model_cfg, today_str)
     else:
         logger.warning(f"Unknown backend '{backend}', using fallback")
-        return _summarize_fallback(items, goals_suggestions)
+        return _summarize_fallback(items, goals_suggestions, today_str)
 
 
 def _summarize_llama_cpp(
     items: list[Item],
     goals_suggestions: str | None,
-    model_cfg: dict
+    model_cfg: dict,
+    today_str: str = None
 ) -> str:
     """Llama-cpp-python backend: load-infer-exit."""
     try:
@@ -43,7 +51,7 @@ def _summarize_llama_cpp(
         
         if not gguf_path:
             logger.error("No gguf_path in config")
-            return _summarize_fallback(items, goals_suggestions)
+            return _summarize_fallback(items, goals_suggestions, today_str)
         
         # Load model
         logger.info(f"Loading model from {gguf_path}")
@@ -55,7 +63,7 @@ def _summarize_llama_cpp(
         )
         
         # Build messages for chat format
-        messages = _build_chat_messages(items, goals_suggestions)
+        messages, links_section = _build_chat_messages(items, goals_suggestions, today_str)
         
         # Inference using chat completion (applies proper chat template)
         response = llm.create_chat_completion(
@@ -65,25 +73,52 @@ def _summarize_llama_cpp(
         )
         
         output = response["choices"][0]["message"]["content"].strip()
+        
+        # Append links section built by code
+        if links_section:
+            output = output + "\n\n" + links_section
+        
         return output
         
     except ImportError:
         logger.error("llama-cpp-python not installed")
         import sys
         print("WARNING: llama-cpp unavailable — delivering UN-summarized raw items; check you're on the shared venv", file=sys.stderr)
-        return _summarize_fallback(items, goals_suggestions)
+        return _summarize_fallback(items, goals_suggestions, today_str)
     except Exception as e:
         logger.error(f"Llama-cpp inference failed: {e}")
-        return _summarize_fallback(items, goals_suggestions)
+        return _summarize_fallback(items, goals_suggestions, today_str)
 
 
-def _build_chat_messages(items: list[Item], goals_suggestions: str | None) -> list[dict]:
-    """Build chat messages for summarization."""
+def _build_chat_messages(items: list[Item], goals_suggestions: str | None, today_str: str = None) -> tuple[list[dict], str]:
+    """Build chat messages for summarization.
+    
+    Returns:
+        (messages, links_section): Chat messages for model and links section to append
+    """
+    from datetime import datetime
+    
+    # Determine time of day for greeting
+    hour = datetime.now().hour
+    if hour < 12:
+        greeting_time = "morning"
+    elif hour < 18:
+        greeting_time = "afternoon"
+    else:
+        greeting_time = "evening"
+    
+    # Format date for greeting
+    if today_str is None:
+        today_str = datetime.now().strftime("%B %d, %Y")
+    
+    # Build greeting line in CODE (never let the model generate the date)
+    greeting_line = f"Good {greeting_time} Ian, here's your briefing for {today_str}."
+    
     # Group by source, weather first
     weather_items = [it for it in items if it.source == "weather"]
     other_items = [it for it in items if it.source != "weather"]
     
-    # Build item list as plain data (not pre-formatted markdown)
+    # Build item list as plain data (no URLs inline — model should not see them)
     item_lines = []
     
     if weather_items:
@@ -102,44 +137,81 @@ def _build_chat_messages(items: list[Item], goals_suggestions: str | None) -> li
     for source_name, source_items in sources.items():
         item_lines.append(f"[{source_name}]")
         for item in source_items:
-            # Keep URL but don't pre-format with markdown bullets
-            url_part = f" | {item.url}" if item.url else ""
+            # NO URLs in the data given to the model
             # Trim long summaries (especially arXiv abstracts)
             summary = item.summary
             if len(summary) > 200:
                 summary = summary[:197] + "..."
-            item_lines.append(f"{item.title}: {summary}{url_part}")
+            item_lines.append(f"{item.title}: {summary}")
         item_lines.append("")
     
     items_text = "\n".join(item_lines)
     
-    system_msg = """You are a morning briefing assistant. Your task is to write a concise daily briefing from provided data.
+    # Build links section in CODE (not by the model)
+    links_lines = ["## Links"]
+    links_lines.append("")  # blank line
+    
+    # Add all items with URLs
+    for item in items:
+        if item.url:
+            links_lines.append(f"- [{item.title}]({item.url})")
+    
+    links_section = "\n".join(links_lines) if any(item.url for item in items) else ""
+    
+    system_msg = f"""You are a morning briefing assistant. Your task is to write a warm, conversational daily briefing from provided data.
 
-Rules:
-- Begin with a short, warm greeting addressed to Ian (e.g., "Good morning Ian, here's your briefing for <date>.") — one sentence only
-- Summarize ONLY the data provided; never invent facts, numbers, or news
-- Output clean markdown with ## headings for each category
-- Weather first, then tech/AI news, research, etc.
-- One concise line per item (use - bullets)
-- If a category has no items, omit it entirely
-- Do NOT add meta-commentary like "All items have been summarized" or "Here is your briefing"
-- Keep it tight and focused"""
+CRITICAL RULES:
+1. The first line of your output MUST be EXACTLY this greeting (copy it verbatim, do not change the date):
+   {greeting_line}
+
+2. After the greeting, write in a natural, conversational tone — as if catching up a friend. Group related items into flowing prose paragraphs, NOT bullet lists. For example:
+   "The big news in tech today is that HashiCorp got breached... On the research side, DeepMind released CellGemma for cancer modeling..."
+
+3. HONESTY CONSTRAINT: You may ONLY restate what the provided data actually says. Do NOT invent:
+   - Facts, numbers, or details not in the data
+   - Significance or importance ("this is huge", "experts are calling this a breakthrough")
+   - Opinions or editorial commentary
+   - Connections or implications beyond what's stated
+   If an item has only a title, restate the title conversationally — do not embellish.
+
+4. Do NOT include URLs or links in your prose. Links will be added separately at the end.
+
+5. Group by theme naturally (weather first, then general news, tech/AI, research) but as readable prose, not rigid sections.
+
+6. Do NOT add meta-commentary like "Here is your briefing" or "All items summarized".
+
+7. Keep it warm, focused, and factually grounded."""
     
     user_msg = f"""Here is today's data to summarize:
 
 {items_text}
 
-Write the markdown briefing:"""
+Write the briefing (starting with the exact greeting line specified in the system message):"""
     
-    return [
+    messages = [
         {"role": "system", "content": system_msg},
         {"role": "user", "content": user_msg}
     ]
+    
+    return messages, links_section
 
 
-def _summarize_fallback(items: list[Item], goals_suggestions: str | None) -> str:
+def _summarize_fallback(items: list[Item], goals_suggestions: str | None, today_str: str = None) -> str:
     """Fallback: simple formatting without LLM."""
-    lines = ["# Daily Briefing\n"]
+    from datetime import datetime
+    
+    if today_str is None:
+        today_str = datetime.now().strftime("%B %d, %Y")
+    
+    hour = datetime.now().hour
+    if hour < 12:
+        greeting_time = "morning"
+    elif hour < 18:
+        greeting_time = "afternoon"
+    else:
+        greeting_time = "evening"
+    
+    lines = [f"Good {greeting_time} Ian, here's your briefing for {today_str}.\n\n"]
     
     # Weather first
     weather_items = [it for it in items if it.source == "weather"]
@@ -159,10 +231,16 @@ def _summarize_fallback(items: list[Item], goals_suggestions: str | None) -> str
     for source_name, source_items in sources.items():
         lines.append(f"\n## {source_name.title()}\n")
         for item in source_items:
-            url_part = f" - {item.url}" if item.url else ""
-            lines.append(f"- {item.title}: {item.summary}{url_part}\n")
+            lines.append(f"- {item.title}: {item.summary}\n")
     
     if goals_suggestions:
         lines.append(f"\n## Today's Focus\n{goals_suggestions}\n")
+    
+    # Add links section
+    links_items = [item for item in items if item.url]
+    if links_items:
+        lines.append("\n## Links\n\n")
+        for item in links_items:
+            lines.append(f"- [{item.title}]({item.url})\n")
     
     return "".join(lines)

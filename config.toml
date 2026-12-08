@@ -8,12 +8,13 @@ units = "metric"  # or "imperial"
 
 [sources]
 # Enabled sources (must match source module names)
-enabled = ["weather", "hackernews", "lab_blogs", "arxiv", "hackernews_ai"]
+enabled = ["weather", "hackernews", "lab_blogs", "arxiv", "hackernews_ai", "guardian"]
 
 # Source-specific limits
 hackernews_limit = 10
 hackernews_ai_limit = 10
 arxiv_limit = 5
+guardian_limit = 5
 
 # AI lab blog RSS/Atom feeds
 # Note: OpenAI, Meta AI, and Anthropic don't have stable public RSS feeds
@@ -23,6 +24,9 @@ lab_blogs_feeds = [
     "https://huggingface.co/blog/feed.xml"
 ]
 lab_blogs_per_feed_limit = 5
+
+# Guardian Open Platform
+guardian_section = "world"  # section to query (world, technology, science, etc.)
 
 [model]
 # Summarizer backend

@@ -69,7 +69,9 @@ async def run_briefing(cfg: dict) -> None:
     
     # 4. Summarize (v1: goals_suggestions=None)
     logger.info("Generating summary...")
-    summary_text = summarize.summarize(fresh_items, None, cfg)
+    today_dt = datetime.now()
+    today_formatted = today_dt.strftime("%B %d, %Y")
+    summary_text = summarize.summarize(fresh_items, None, cfg, today_formatted)
     
     # 5. Deliver to enabled channels
     today = datetime.now().strftime("%Y-%m-%d")
@@ -124,6 +126,7 @@ def main():
     import sources.lab_blogs
     import sources.arxiv
     import sources.hackernews_ai
+    import sources.guardian
     import deliver.terminal
     import deliver.markdown_file
     import deliver.line
