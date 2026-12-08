@@ -8,10 +8,21 @@ units = "metric"  # or "imperial"
 
 [sources]
 # Enabled sources (must match source module names)
-enabled = ["weather", "hackernews"]
+enabled = ["weather", "hackernews", "lab_blogs", "arxiv", "hackernews_ai"]
 
 # Source-specific limits
 hackernews_limit = 10
+hackernews_ai_limit = 10
+arxiv_limit = 5
+
+# AI lab blog RSS/Atom feeds
+# Note: OpenAI, Meta AI, and Anthropic don't have stable public RSS feeds
+# Using available feeds from DeepMind and Hugging Face
+lab_blogs_feeds = [
+    "https://deepmind.google/blog/rss.xml",
+    "https://huggingface.co/blog/feed.xml"
+]
+lab_blogs_per_feed_limit = 5
 
 [model]
 # Summarizer backend
@@ -29,4 +40,4 @@ n_ctx = 8192
 
 [deliver]
 # Enabled delivery channels
-enabled = ["terminal", "markdown_file"]
+enabled = ["terminal", "markdown_file", "line"]
