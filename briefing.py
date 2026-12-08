@@ -10,6 +10,8 @@ try:
 except ImportError:
     import tomli as tomllib
 
+from dotenv import load_dotenv
+
 import store
 from sources import SOURCES
 from deliver import DELIVERERS
@@ -104,6 +106,9 @@ async def run_briefing(cfg: dict) -> None:
 
 def main():
     """Entry point."""
+    # Load environment variables from .env
+    load_dotenv()
+    
     # Load config
     config_path = Path(__file__).parent / "config.toml"
     if not config_path.exists():
@@ -116,8 +121,12 @@ def main():
     # Import source and deliverer modules to populate registries
     import sources.weather
     import sources.hackernews
+    import sources.lab_blogs
+    import sources.arxiv
+    import sources.hackernews_ai
     import deliver.terminal
     import deliver.markdown_file
+    import deliver.line
     
     # Run the pipeline
     asyncio.run(run_briefing(cfg))
