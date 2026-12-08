@@ -116,6 +116,7 @@ def _build_chat_messages(items: list[Item], goals_suggestions: str | None) -> li
     system_msg = """You are a morning briefing assistant. Your task is to write a concise daily briefing from provided data.
 
 Rules:
+- Begin with a short, warm greeting addressed to Ian (e.g., "Good morning Ian, here's your briefing for <date>.") — one sentence only
 - Summarize ONLY the data provided; never invent facts, numbers, or news
 - Output clean markdown with ## headings for each category
 - Weather first, then tech/AI news, research, etc.
