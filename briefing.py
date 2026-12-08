@@ -2,7 +2,7 @@
 import asyncio
 import logging
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 try:
@@ -91,7 +91,7 @@ async def run_briefing(cfg: dict) -> None:
     store.record(fresh_items, today)
     store.record_briefing(
         briefing_date=today,
-        generated_at=datetime.utcnow().isoformat(),
+        generated_at=datetime.now(timezone.utc).isoformat(),
         item_count=len(fresh_items),
         path=md_path,
         summary=summary_text

@@ -54,41 +54,43 @@ def _summarize_llama_cpp(
             verbose=False
         )
         
-        # Build prompt
-        prompt = _build_prompt(items, goals_suggestions)
+        # Build messages for chat format
+        messages = _build_chat_messages(items, goals_suggestions)
         
-        # Inference
-        response = llm(
-            prompt,
+        # Inference using chat completion (applies proper chat template)
+        response = llm.create_chat_completion(
+            messages=messages,
             max_tokens=2048,
-            temperature=0.3,
-            stop=["</s>", "Human:", "Assistant:"]
+            temperature=0.3
         )
         
-        output = response["choices"][0]["text"].strip()
+        output = response["choices"][0]["message"]["content"].strip()
         return output
         
     except ImportError:
         logger.error("llama-cpp-python not installed")
+        import sys
+        print("WARNING: llama-cpp unavailable — delivering UN-summarized raw items; check you're on the shared venv", file=sys.stderr)
         return _summarize_fallback(items, goals_suggestions)
     except Exception as e:
         logger.error(f"Llama-cpp inference failed: {e}")
         return _summarize_fallback(items, goals_suggestions)
 
 
-def _build_prompt(items: list[Item], goals_suggestions: str | None) -> str:
-    """Build summarization prompt."""
+def _build_chat_messages(items: list[Item], goals_suggestions: str | None) -> list[dict]:
+    """Build chat messages for summarization."""
     # Group by source, weather first
     weather_items = [it for it in items if it.source == "weather"]
     other_items = [it for it in items if it.source != "weather"]
     
-    # Build item list
+    # Build item list as plain data (not pre-formatted markdown)
     item_lines = []
     
     if weather_items:
-        item_lines.append("## Weather")
+        item_lines.append("[Weather]")
         for item in weather_items:
-            item_lines.append(f"- {item.title}: {item.summary}")
+            item_lines.append(f"{item.title}: {item.summary}")
+        item_lines.append("")
     
     # Group other items by source
     sources = {}
@@ -98,29 +100,41 @@ def _build_prompt(items: list[Item], goals_suggestions: str | None) -> str:
         sources[item.source].append(item)
     
     for source_name, source_items in sources.items():
-        item_lines.append(f"\n## {source_name.title()}")
+        item_lines.append(f"[{source_name}]")
         for item in source_items:
-            url_part = f" ({item.url})" if item.url else ""
-            item_lines.append(f"- {item.title}: {item.summary}{url_part}")
+            # Keep URL but don't pre-format with markdown bullets
+            url_part = f" | {item.url}" if item.url else ""
+            # Trim long summaries (especially arXiv abstracts)
+            summary = item.summary
+            if len(summary) > 200:
+                summary = summary[:197] + "..."
+            item_lines.append(f"{item.title}: {summary}{url_part}")
+        item_lines.append("")
     
     items_text = "\n".join(item_lines)
     
-    prompt = f"""You are a helpful assistant that summarizes daily briefings.
+    system_msg = """You are a morning briefing assistant. Your task is to write a concise daily briefing from provided data.
 
-ITEMS TO SUMMARIZE:
+Rules:
+- Begin with a short, warm greeting addressed to Ian (e.g., "Good morning Ian, here's your briefing for <date>.") — one sentence only
+- Summarize ONLY the data provided; never invent facts, numbers, or news
+- Output clean markdown with ## headings for each category
+- Weather first, then tech/AI news, research, etc.
+- One concise line per item (use - bullets)
+- If a category has no items, omit it entirely
+- Do NOT add meta-commentary like "All items have been summarized" or "Here is your briefing"
+- Keep it tight and focused"""
+    
+    user_msg = f"""Here is today's data to summarize:
+
 {items_text}
 
-INSTRUCTIONS:
-- Summarize ONLY the provided items above
-- Do NOT add facts, invent numbers, or include information not in the items
-- Group by source (weather first, then others)
-- Keep each item to one line
-- Use markdown format
-- Be concise and clear
-
-Write the briefing summary:"""
+Write the markdown briefing:"""
     
-    return prompt
+    return [
+        {"role": "system", "content": system_msg},
+        {"role": "user", "content": user_msg}
+    ]
 
 
 def _summarize_fallback(items: list[Item], goals_suggestions: str | None) -> str:
