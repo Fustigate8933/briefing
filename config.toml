@@ -8,7 +8,7 @@ units = "metric"  # or "imperial"
 
 [sources]
 # Enabled sources (must match source module names)
-enabled = ["weather", "hackernews", "lab_blogs", "arxiv", "hackernews_ai", "guardian"]
+enabled = ["weather", "lab_blogs", "arxiv", "guardian"]
 
 # Source-specific limits
 hackernews_limit = 10

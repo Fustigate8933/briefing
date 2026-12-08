@@ -110,37 +110,58 @@ def _build_spoken_messages(items: list[Item], today_str: str = None) -> list[dic
     # Build greeting in CODE (never let model generate date)
     greeting_line = f"Good {greeting_time} Ian, here's your briefing for {today_str}."
     
-    # Group items by source
+    # Group items by source type (content-rich vs headline-only)
     weather_items = [it for it in items if it.source == "weather"]
-    other_items = [it for it in items if it.source != "weather"]
+    guardian_items = [it for it in items if it.source == "guardian"]
+    arxiv_items = [it for it in items if it.source == "arxiv"]
+    lab_blog_items = [it for it in items if it.source == "lab_blogs"]
+    headline_only = [it for it in items if it.source in ("hackernews", "hackernews_ai")]
     
-    # Build item list as plain data
-    item_lines = []
+    # Build structured data for the model
+    item_data = []
     
     if weather_items:
-        item_lines.append("[Weather]")
+        item_data.append("[Weather - full summary provided]")
         for item in weather_items:
-            item_lines.append(f"{item.title}: {item.summary}")
-        item_lines.append("")
+            item_data.append(f"  {item.title}: {item.summary}")
+        item_data.append("")
     
-    # Group other items by source
-    sources = {}
-    for item in other_items:
-        if item.source not in sources:
-            sources[item.source] = []
-        sources[item.source].append(item)
+    if guardian_items:
+        item_data.append("[The Guardian - real summaries provided, narrate what each story is about]")
+        for item in guardian_items:
+            # Guardian has real trailText/standfirst
+            summary = item.summary if item.summary else "(no summary)"
+            item_data.append(f"  Title: {item.title}")
+            item_data.append(f"  Summary: {summary}")
+        item_data.append("")
     
-    for source_name, source_items in sources.items():
-        item_lines.append(f"[{source_name}]")
-        for item in source_items:
-            # Trim long summaries
-            summary = item.summary
-            if len(summary) > 200:
-                summary = summary[:197] + "..."
-            item_lines.append(f"{item.title}: {summary}")
-        item_lines.append("")
+    if arxiv_items:
+        item_data.append("[arXiv papers - abstracts provided, explain what each paper does in ONE plain spoken sentence]")
+        for item in arxiv_items:
+            # arXiv has full abstract
+            abstract = item.summary if item.summary else "(no abstract)"
+            item_data.append(f"  Title: {item.title}")
+            item_data.append(f"  Abstract: {abstract}")
+        item_data.append("")
     
-    items_text = "\n".join(item_lines)
+    if lab_blog_items:
+        item_data.append("[AI Lab Blogs - summaries provided, narrate what was announced]")
+        for item in lab_blog_items:
+            summary = item.summary if item.summary else "(no summary)"
+            item_data.append(f"  Title: {item.title}")
+            item_data.append(f"  Summary: {summary}")
+        item_data.append("")
+    
+    if headline_only:
+        item_data.append("[Headlines only - NO content available, just state the headline conversationally]")
+        for item in headline_only:
+            # Strip points/metadata from HN summaries
+            title = item.title
+            # Do NOT include summary for headline-only items
+            item_data.append(f"  Headline: {title}")
+        item_data.append("")
+    
+    items_text = "\n".join(item_data)
     
     system_msg = f"""You are a morning briefing assistant creating a SPOKEN audio script for text-to-speech synthesis.
 
@@ -149,31 +170,35 @@ CRITICAL RULES FOR SPOKEN AUDIO:
 1. The first line MUST be EXACTLY this greeting (copy verbatim):
    {greeting_line}
 
-2. Write in short, clear, natural spoken sentences. This will be READ ALOUD by TTS software.
-   - Use conversational, flowing prose (not bullet points)
-   - Keep sentences short (10-15 words ideal)
-   - Use simple, clear language
-   - Group related items into brief paragraphs
+2. NARRATE conversationally like a friend catching Ian up over coffee:
+   - DO NOT list items one by one
+   - DO NOT say "Title:" or read in list format
+   - DO connect items with natural transitions
+   - Group by theme: start with weather, then news/tech, then research
+   - Example good narration: "The biggest thing in tech today is that HashiCorp got breached. On Linux, there's a newly disclosed issue where unprivileged users can hijack TCP ports. On the research side, DeepMind put out CellGemma for predicting cell responses in cancer research."
 
 3. NEVER include:
+   - Vote counts, points, or upvote numbers (NEVER say "269 points" or any point counts)
    - URLs or web addresses
-   - Markdown formatting symbols (no #, *, -, [], (), |)
-   - Abbreviations without expansion (write "ten thousand plus" not "10K+")
-   - Technical symbols that sound awkward ("two point eight degrees" not "2.8°C")
-   - Meta-commentary about the briefing itself
+   - Markdown formatting symbols
+   - Abbreviations without expansion
+   - Meta-commentary about the briefing
 
-4. DO expand for speech:
-   - Numbers: "2.8" → "two point eight"
-   - Large numbers: "10K" → "ten thousand"
-   - Percents: "40%" → "forty percent"
-   - Degrees: "68°F" → "sixty-eight degrees"
-   - Dates: "Jan 10" → "January tenth"
+4. For each source type:
+   - Weather: narrate the conditions naturally
+   - Guardian stories: tell Ian what each story is ABOUT using the provided summary
+   - arXiv papers: explain what the paper does in ONE plain spoken sentence from the abstract
+   - Lab blog posts: say what was announced using the provided summary
+   - Headlines only (if any): just state the headline conversationally, do NOT invent details
 
-5. HONESTY: Only restate what the data says. Do NOT invent facts, significance, or opinions.
+5. HONESTY: Only restate what the data provides. Do NOT invent facts, details, significance, or opinions.
+   - For headline-only items: just phrase the headline naturally and move on
+   - For items with summaries/abstracts: use that content to explain what it's about
+   - NEVER fabricate detail that isn't in the provided data
 
-6. Keep the total length suitable for a commute briefing (2-3 minutes when spoken).
+6. Keep sentences short (10-15 words). Expand numbers for speech. Total length: 2-3 minutes spoken.
 
-This is an AUDIO script - imagine you're speaking directly to Ian over coffee."""
+This is an AUDIO script - narrate what happened, don't read a list."""
     
     user_msg = f"""Here is today's data to convert into a spoken briefing:
 
