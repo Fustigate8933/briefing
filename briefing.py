@@ -16,6 +16,7 @@ import store
 from sources import SOURCES
 from deliver import DELIVERERS
 import summarize
+import spoken
 
 
 # Set up logging
@@ -73,9 +74,21 @@ async def run_briefing(cfg: dict) -> None:
     today_formatted = today_dt.strftime("%B %d, %Y")
     summary_text = summarize.summarize(fresh_items, None, cfg, today_formatted)
     
+    # 4b. Generate spoken-friendly script for TTS
+    # Only generate if TTS is enabled to avoid unnecessary work
+    spoken_script = None
+    if "tts" in cfg.get("deliver", {}).get("enabled", []):
+        logger.info("Generating spoken script for TTS...")
+        spoken_script = spoken.generate_spoken_script(fresh_items, cfg, today_formatted)
+    
     # 5. Deliver to enabled channels
     today = datetime.now().strftime("%Y-%m-%d")
     enabled_deliverer_names = cfg.get("deliver", {}).get("enabled", [])
+    
+    # Pass spoken script to deliverers via config (clean way to extend deliverer data)
+    # TTS deliverer will use this; others ignore it
+    if spoken_script:
+        cfg["_spoken_script"] = spoken_script
     
     md_path = None
     for name in enabled_deliverer_names:
@@ -130,6 +143,7 @@ def main():
     import deliver.terminal
     import deliver.markdown_file
     import deliver.line
+    import deliver.tts
     
     # Run the pipeline
     asyncio.run(run_briefing(cfg))

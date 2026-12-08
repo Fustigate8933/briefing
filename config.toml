@@ -44,4 +44,10 @@ n_ctx = 8192
 
 [deliver]
 # Enabled delivery channels
-enabled = ["terminal", "markdown_file", "line"]
+enabled = ["terminal", "markdown_file", "line", "tts"]
+
+[tts]
+# TTS audio output configuration
+voice = "af_heart"  # Kokoro voice (af_heart, af_sky, af_nova, am_adam, etc.)
+output_dir = "briefings/audio"  # Local directory for audio files
+format = "wav"  # Audio format (wav or mp3)

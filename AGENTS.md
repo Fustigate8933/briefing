@@ -23,6 +23,13 @@ The shared venv must have:
 - `httpx`
 - `feedparser`
 - `python-dotenv`
+- `kokoro` (0.9.4+, for TTS audio generation)
+- `soundfile` and `torch` (TTS dependencies)
+- System: `espeak-ng` (phonemizer backend for Kokoro)
+
+## TTS Audio
+
+TTS deliverer writes local audio files to `briefings/audio/<date>.wav` using Kokoro voice synthesis (default: af_heart). Voice configurable in `config.toml`. Requires kokoro + soundfile + torch in shared venv and espeak-ng system package. Cron already uses venv python so kokoro is available.
 
 ## Conventions
 
@@ -40,3 +47,4 @@ Never commit:
 - `.env` (contains LINE token)
 - `state/` (database, logs)
 - `*.gguf` (model files)
+- `briefings/` (markdown and audio output files)
