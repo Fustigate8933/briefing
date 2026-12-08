@@ -1,0 +1,3 @@
+# Placeholder dependencies; versions not pinned yet. Nothing is installed by this skeleton.
+# llama-cpp-python   # summarizer backend (SPEC.md: summarize.py)
+# httpx              # HTTP client for sources (SPEC.md: sources/)

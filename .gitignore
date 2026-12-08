@@ -1,0 +1,34 @@
+# Runtime state and generated output (never commit)
+state/
+briefings/
+*.db
+*.sqlite
+*.sqlite3
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Local models
+*.gguf
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Editors / OS cruft
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
