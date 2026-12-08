@@ -1,0 +1,32 @@
+# Briefing v1 configuration
+
+[location]
+# Set your coordinates for weather
+latitude = 43.466667
+longitude = -80.516670
+units = "metric"  # or "imperial"
+
+[sources]
+# Enabled sources (must match source module names)
+enabled = ["weather", "hackernews"]
+
+# Source-specific limits
+hackernews_limit = 10
+
+[model]
+# Summarizer backend
+backend = "llama-cpp"
+
+# Path to local GGUF model (e.g., Qwen2.5-7B-Instruct or Llama-3.1-8B Q4)
+# Download a model and set the path here before running
+gguf_path = "/path/to/model.gguf"
+
+# GPU layers (-1 = all on GPU, 0 = CPU only)
+n_gpu_layers = -1
+
+# Context window
+n_ctx = 8192
+
+[deliver]
+# Enabled delivery channels
+enabled = ["terminal", "markdown_file"]

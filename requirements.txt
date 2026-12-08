@@ -1,3 +1,4 @@
-# Placeholder dependencies; versions not pinned yet. Nothing is installed by this skeleton.
-# llama-cpp-python   # summarizer backend (SPEC.md: summarize.py)
-# httpx              # HTTP client for sources (SPEC.md: sources/)
+# v1 dependencies
+httpx>=0.27.0,<1.0.0
+llama-cpp-python>=0.2.0,<1.0.0
+tomli>=2.0.0,<3.0.0; python_version < "3.11"
