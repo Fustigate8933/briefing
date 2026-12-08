@@ -19,7 +19,7 @@ backend = "llama-cpp"
 
 # Path to local GGUF model (e.g., Qwen2.5-7B-Instruct or Llama-3.1-8B Q4)
 # Download a model and set the path here before running
-gguf_path = "/path/to/model.gguf"
+gguf_path = "/home/fustigate/models/Qwen2.5-7B-Instruct-Q4_K_M.gguf"
 
 # GPU layers (-1 = all on GPU, 0 = CPU only)
 n_gpu_layers = -1
