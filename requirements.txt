@@ -6,6 +6,7 @@ tomli>=2.0.0,<3.0.0; python_version < "3.11"
 # v2 dependencies
 feedparser>=6.0.0,<7.0.0
 python-dotenv>=1.0.0,<2.0.0
+openai>=1.0.0,<2.0.0
 
 # TTS dependencies
 kokoro>=0.9.0,<1.0.0

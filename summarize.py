@@ -17,6 +17,7 @@ def summarize(
     """Generate briefing summary from items.
     
     v1: llama-cpp-python load-infer-exit backend.
+    v2: DeepSeek API backend (OpenAI-compatible).
     Backend is swappable by changing this function.
     
     Args:
@@ -28,7 +29,15 @@ def summarize(
     model_cfg = cfg.get("model", {})
     backend = model_cfg.get("backend", "llama-cpp")
     
-    if backend == "llama-cpp":
+    # Sparse-day guard: if only weather items, generate in code without LLM
+    non_weather_items = [it for it in items if it.source != "weather"]
+    if len(non_weather_items) == 0:
+        logger.info("Sparse day detected (weather only), using deterministic output")
+        return _summarize_fallback(items, goals_suggestions, today_str)
+    
+    if backend == "deepseek":
+        return _summarize_deepseek(items, goals_suggestions, model_cfg, today_str)
+    elif backend == "llama-cpp":
         return _summarize_llama_cpp(items, goals_suggestions, model_cfg, today_str)
     else:
         logger.warning(f"Unknown backend '{backend}', using fallback")
@@ -87,6 +96,70 @@ def _summarize_llama_cpp(
         return _summarize_fallback(items, goals_suggestions, today_str)
     except Exception as e:
         logger.error(f"Llama-cpp inference failed: {e}")
+        return _summarize_fallback(items, goals_suggestions, today_str)
+
+
+def _summarize_deepseek(
+    items: list[Item],
+    goals_suggestions: str | None,
+    model_cfg: dict,
+    today_str: str = None
+) -> str:
+    """DeepSeek API backend: OpenAI-compatible endpoint."""
+    import os
+    import time
+    
+    try:
+        from openai import OpenAI
+        
+        # Get API key from environment
+        api_key = os.getenv("DEEPSEEK_API_KEY")
+        if not api_key:
+            logger.error("DEEPSEEK_API_KEY not found in environment")
+            logger.warning("Falling back to deterministic formatting")
+            return _summarize_fallback(items, goals_suggestions, today_str)
+        
+        # Get model from config
+        model = model_cfg.get("deepseek_model", "deepseek-chat")
+        
+        # Initialize DeepSeek client (OpenAI-compatible)
+        client = OpenAI(
+            api_key=api_key,
+            base_url="https://api.deepseek.com"
+        )
+        
+        # Build messages for chat format
+        messages, links_section = _build_chat_messages(items, goals_suggestions, today_str)
+        
+        # API call with timing
+        logger.info(f"Calling DeepSeek API with model {model}")
+        start_time = time.time()
+        
+        response = client.chat.completions.create(
+            model=model,
+            messages=messages,
+            max_tokens=2048,
+            temperature=0.3
+        )
+        
+        elapsed = time.time() - start_time
+        logger.info(f"DeepSeek API call completed in {elapsed:.2f}s")
+        
+        output = response.choices[0].message.content.strip()
+        
+        # Append links section built by code
+        if links_section:
+            output = output + "\n\n" + links_section
+        
+        return output
+        
+    except ImportError:
+        logger.error("openai package not installed")
+        logger.warning("Falling back to deterministic formatting")
+        return _summarize_fallback(items, goals_suggestions, today_str)
+    except Exception as e:
+        logger.error(f"DeepSeek API call failed: {e}")
+        logger.warning("Falling back to deterministic formatting")
         return _summarize_fallback(items, goals_suggestions, today_str)
 
 
