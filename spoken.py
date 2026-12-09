@@ -34,7 +34,15 @@ def generate_spoken_script(
     model_cfg = cfg.get("model", {})
     backend = model_cfg.get("backend", "llama-cpp")
     
-    if backend == "llama-cpp":
+    # Sparse-day guard: if only weather items, generate in code without LLM
+    non_weather_items = [it for it in items if it.source != "weather"]
+    if len(non_weather_items) == 0:
+        logger.info("Sparse day detected (weather only), using deterministic output")
+        return _generate_fallback(items, today_str)
+    
+    if backend == "deepseek":
+        return _generate_deepseek(items, model_cfg, today_str)
+    elif backend == "llama-cpp":
         return _generate_llama_cpp(items, model_cfg, today_str)
     else:
         logger.warning(f"Unknown backend '{backend}', using fallback")
@@ -89,6 +97,68 @@ def _generate_llama_cpp(
         return _generate_fallback(items, today_str)
     except Exception as e:
         logger.error(f"Spoken script generation failed: {e}")
+        return _generate_fallback(items, today_str)
+
+
+def _generate_deepseek(
+    items: list[Item],
+    model_cfg: dict,
+    today_str: str = None
+) -> str:
+    """Generate spoken script using DeepSeek API backend."""
+    import os
+    import time
+    
+    try:
+        from openai import OpenAI
+        
+        # Get API key from environment
+        api_key = os.getenv("DEEPSEEK_API_KEY")
+        if not api_key:
+            logger.error("DEEPSEEK_API_KEY not found in environment")
+            logger.warning("Falling back to deterministic formatting")
+            return _generate_fallback(items, today_str)
+        
+        # Get model from config
+        model = model_cfg.get("deepseek_model", "deepseek-chat")
+        
+        # Initialize DeepSeek client (OpenAI-compatible)
+        client = OpenAI(
+            api_key=api_key,
+            base_url="https://api.deepseek.com"
+        )
+        
+        # Build messages for spoken script
+        messages = _build_spoken_messages(items, today_str)
+        
+        # API call with timing
+        logger.info(f"Calling DeepSeek API for spoken script with model {model}")
+        start_time = time.time()
+        
+        response = client.chat.completions.create(
+            model=model,
+            messages=messages,
+            max_tokens=1536,
+            temperature=0.1  # Very low to reduce hallucination
+        )
+        
+        elapsed = time.time() - start_time
+        logger.info(f"DeepSeek API call completed in {elapsed:.2f}s")
+        
+        output = response.choices[0].message.content.strip()
+        
+        # Strip any markdown that might have leaked through
+        output = _clean_markdown(output)
+        
+        return output
+        
+    except ImportError:
+        logger.error("openai package not installed")
+        logger.warning("Falling back to deterministic formatting")
+        return _generate_fallback(items, today_str)
+    except Exception as e:
+        logger.error(f"DeepSeek API call failed: {e}")
+        logger.warning("Falling back to deterministic formatting")
         return _generate_fallback(items, today_str)
 
 

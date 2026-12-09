@@ -29,8 +29,11 @@ lab_blogs_per_feed_limit = 5
 guardian_section = "world"  # section to query (world, technology, science, etc.)
 
 [model]
-# Summarizer backend
-backend = "llama-cpp"
+# Summarizer backend: "deepseek" (API) or "llama-cpp" (local)
+backend = "deepseek"
+
+# DeepSeek API settings (OpenAI-compatible)
+deepseek_model = "deepseek-chat"
 
 # Path to local GGUF model (e.g., Qwen2.5-7B-Instruct or Llama-3.1-8B Q4)
 # Download a model and set the path here before running
