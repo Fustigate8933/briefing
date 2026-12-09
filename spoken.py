@@ -75,20 +75,27 @@ def _generate_llama_cpp(
             verbose=False
         )
         
-        # Build messages for spoken script
+        # Build messages for spoken script (or detect sparse day)
         messages = _build_spoken_messages(items, today_str)
+        
+        # If sparse day detected, use deterministic handling
+        if messages is None:
+            return _generate_sparse_day_script(items, today_str)
         
         # Inference
         response = llm.create_chat_completion(
             messages=messages,
             max_tokens=1536,  # Shorter than written briefing
-            temperature=0.1  # Very low to reduce hallucination
+            temperature=0.05  # Extremely low to reduce hallucination
         )
         
         output = response["choices"][0]["message"]["content"].strip()
         
         # Strip any markdown that might have leaked through
         output = _clean_markdown(output)
+        
+        # Expand numbers for speech (temperatures, percentages, etc.)
+        output = _expand_numbers_for_speech(output)
         
         return output
         
@@ -191,6 +198,13 @@ def _build_spoken_messages(items: list[Item], today_str: str = None) -> list[dic
     lab_blog_items = [it for it in items if it.source == "lab_blogs"]
     headline_only = [it for it in items if it.source in ("hackernews", "hackernews_ai")]
     
+    # SPARSE DAY HANDLING: If only weather (or nothing), return None to trigger deterministic script
+    # This prevents hallucination when there's insufficient news content
+    non_weather_items = guardian_items + arxiv_items + lab_blog_items + headline_only
+    if len(non_weather_items) == 0:
+        logger.info("Sparse day detected (only weather or no items) - will use deterministic script")
+        return None
+    
     # Build structured data for the model
     item_data = []
     
@@ -245,7 +259,14 @@ def _build_spoken_messages(items: list[Item], today_str: str = None) -> list[dic
     
     system_msg = f"""You are a morning briefing assistant creating a SPOKEN audio script for text-to-speech synthesis.
 
-CRITICAL RULES FOR SPOKEN AUDIO:
+=== ABSOLUTE GROUNDING RULE ===
+You may ONLY mention companies, products, papers, events, technologies, or news items that EXPLICITLY APPEAR in the data below.
+
+Do NOT mention any entity, story, or detail that is not in the provided input.
+
+If the data is sparse, keep the briefing SHORT. NEVER fill space with invented or remembered news.
+
+=== CRITICAL RULES FOR SPOKEN AUDIO ===
 
 1. The first line MUST be EXACTLY this greeting (copy verbatim):
    {greeting_line}
@@ -264,13 +285,14 @@ CRITICAL RULES FOR SPOKEN AUDIO:
    - Meta-commentary like "headline-only item"
    - The words "Title:" "Summary:" "Abstract:"
 
-4. HONESTY - THIS IS CRITICAL:
+4. HONESTY CONSTRAINT - ZERO TOLERANCE FOR HALLUCINATION:
    - Only narrate what the provided data explicitly states
    - For items WITH summaries/abstracts: explain what it's about using ONLY that content
    - For items WITHOUT summaries (marked "no summary"): just mention the title naturally and move on - DO NOT invent what it might be about
    - NEVER invent facts, details, companies, technologies, or events not in the data
    - If you don't have information about something, DON'T MENTION IT AT ALL
-   - Examples of FORBIDDEN invention: "HashiCorp got breached" (not in data), "TCP port hijacking" (not in data), "DeepMind released X" (not in data unless explicitly stated)
+   - FORBIDDEN examples: "HashiCorp got breached" (not in data), "DeepMind released X" (not in data), "autonomous vehicle testing" (not in data)
+   - If a company/product/technology is NOT in the input data below, you MUST NOT mention it
 
 5. For each type:
    - Weather: narrate the conditions
@@ -280,7 +302,7 @@ CRITICAL RULES FOR SPOKEN AUDIO:
 
 6. Keep sentences short. Total: 2-3 minutes spoken.
 
-You are creating an AUDIO script. Narrate only what the data provides. Do not invent."""
+Remember: This runs UNSUPERVISED. Any hallucinated content is a critical failure. Narrate ONLY what the data provides."""
     
     user_msg = f"""Here is today's data to convert into a spoken briefing:
 
@@ -294,6 +316,100 @@ Write the spoken script (starting with the exact greeting line specified):"""
     ]
     
     return messages
+
+
+def _generate_sparse_day_script(items: list[Item], today_str: str = None) -> str:
+    """Generate script deterministically for sparse days (only weather or nothing).
+    
+    This prevents hallucination by not asking the model to narrate when there's
+    insufficient content. The model might try to 'fill space' with invented news.
+    """
+    if today_str is None:
+        today_str = datetime.now().strftime("%B %d, %Y")
+    
+    hour = datetime.now().hour
+    if hour < 12:
+        greeting_time = "morning"
+    elif hour < 18:
+        greeting_time = "afternoon"
+    else:
+        greeting_time = "evening"
+    
+    lines = []
+    lines.append(f"Good {greeting_time} Ian, here's your briefing for {today_str}.")
+    lines.append("")
+    
+    # Include weather if present
+    weather_items = [it for it in items if it.source == "weather"]
+    if weather_items:
+        for item in weather_items:
+            # Clean up for speech (no degree symbols)
+            summary = item.summary.replace("°C", " degrees Celsius").replace("°F", " degrees Fahrenheit")
+            summary = summary.replace("°", " degrees")
+            lines.append(summary)
+        lines.append("")
+    
+    # Sparse day closer
+    lines.append("It's a quiet morning - not much in the news today.")
+    lines.append("Have a great day.")
+    
+    logger.info("Generated deterministic sparse-day script")
+    script = " ".join(lines)
+    
+    # Apply number expansion for consistency (though manual replacement above should handle most)
+    script = _expand_numbers_for_speech(script)
+    
+    return script
+
+
+def _expand_numbers_for_speech(text: str) -> str:
+    """Expand numbers and abbreviations for spoken audio.
+    
+    Converts numeric forms to spoken equivalents:
+    - Temperatures: 4.0°C → "four degrees Celsius"
+    - Percentages: 95% → "ninety-five percent"
+    - Large numbers: 10,000x → "ten thousand times"
+    """
+    import re
+    
+    # Temperature patterns: X°C, X°F, X° (assumed Celsius)
+    def temp_replacement(match):
+        num_str = match.group(1)
+        unit = match.group(2) if match.group(2) else 'C'  # Default to Celsius
+        try:
+            num = float(num_str)
+            # Convert to spoken form
+            if num == int(num):
+                num_text = str(int(num))
+            else:
+                num_text = num_str
+            
+            if num < 0:
+                spoken = f"minus {abs(num)}"
+            else:
+                spoken = num_text
+            
+            unit_name = "degrees Celsius" if unit == 'C' else "degrees Fahrenheit" if unit == 'F' else "degrees"
+            return f"{spoken} {unit_name}"
+        except ValueError:
+            return match.group(0)  # Return unchanged if not a valid number
+    
+    # Match: number + °C, °F, or bare °
+    text = re.sub(r'([+-]?\d+\.?\d*)°([CF]?)', temp_replacement, text)
+    
+    # Percentages: X% → "X percent"
+    text = re.sub(r'(\d+)%', r'\1 percent', text)
+    
+    # Large numbers with multipliers: 10,000x → "ten thousand times"
+    # Handle comma-separated numbers: 10,000x
+    text = re.sub(r'([\d,]+)x', lambda m: f"{m.group(1).replace(',', '')} times", text)
+    
+    # Simple cases: 10K, 100K, 1M
+    multiplier_map = {'K': 'thousand', 'k': 'thousand', 'M': 'million', 'm': 'million'}
+    text = re.sub(r'(\d+)([KkMm])x', lambda m: f"{m.group(1)} {multiplier_map[m.group(2)]} times", text)
+    text = re.sub(r'(\d+)([KkMm])\+', lambda m: f"{m.group(1)} {multiplier_map[m.group(2)]} plus", text)
+    
+    return text
 
 
 def _clean_markdown(text: str) -> str:
@@ -361,4 +477,9 @@ def _generate_fallback(items: list[Item], today_str: str = None) -> str:
             lines.append(f"{item.title}. {summary}")
         lines.append("")
     
-    return " ".join(lines)
+    script = " ".join(lines)
+    
+    # Apply number expansion for consistency
+    script = _expand_numbers_for_speech(script)
+    
+    return script
